@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Differential Privacy Explorer</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; color: #333; padding: 2rem; max-width: 800px; margin: auto; line-height: 1.6; }
+        .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 2rem; }
+        .control-group { margin-bottom: 1.5rem; }
+        label { font-weight: bold; display: block; margin-bottom: 0.5rem; }
+        input[type="range"] { width: 100%; }
+        select, button { padding: 0.5rem 1rem; font-size: 1rem; border-radius: 4px; border: 1px solid #ccc; }
+        button { background-color: #0066cc; color: white; border: none; cursor: pointer; font-weight: bold; transition: background 0.2s; width: 100%; }
+        button:hover { background-color: #0052a3; }
+        .results { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; text-align: center; margin-top: 1.5rem; }
+        .metric { background: #f8f9fa; padding: 1rem; border-radius: 8px; border: 1px solid #e9ecef; }
+        .metric span { display: block; font-size: 1.5rem; font-weight: bold; margin-top: 0.5rem; }
+        .true-val { color: #dc3545; }
+        .noise-val { color: #fd7e14; }
+        .safe-val { color: #198754; }
+        
+        /* New styles for the math section */
+        .math-section { background: #2d3748; color: #e2e8f0; padding: 1.5rem; border-radius: 8px; margin-top: 1.5rem; font-family: monospace; font-size: 0.95rem; }
+        .math-section h3 { margin-top: 0; color: #fff; border-bottom: 1px solid #4a5568; padding-bottom: 0.5rem; }
+        .math-row { margin-bottom: 0.75rem; }
+        .math-highlight { color: #63b3ed; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>Differential Privacy Proxy</h1>
+    <p>Simulate querying a database of sensitive salaries. Adjust the privacy budget to see how the mathematical noise scales to protect individual identities.</p>
+
+    <div class="card">
+        <div class="control-group">
+            <label for="department">Target Group:</label>
+            <select id="department">
+                <option value="">Entire Company (1,000 employees)</option>
+                <option value="Engineering">Engineering</option>
+                <option value="HR">HR</option>
+                <option value="Sales">Sales</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="epsilon">Privacy Budget (&epsilon;): <span id="epsilon-display">0.5</span></label>
+            <input type="range" id="epsilon" min="0.01" max="5" step="0.05" value="0.5">
+            <small style="color: #666;">Lower value = Stricter privacy (more noise). Higher value = Looser privacy (less noise).</small>
+        </div>
+
+        <button onclick="fetchData()">Run Aggregate Query</button>
+
+        <div class="results" id="results-container" style="display: none;">
+            <div class="metric">
+                True Average
+                <span class="true-val" id="res-true"></span>
+            </div>
+            <div class="metric">
+                Noise Added
+                <span class="noise-val" id="res-noise"></span>
+            </div>
+            <div class="metric" style="background: #e6f4ea; border-color: #198754;">
+                Safe API Response
+                <span class="safe-val" id="res-safe"></span>
+            </div>
+        </div>
+
+        <div class="math-section" id="math-container" style="display: none;">
+            <h3>The Laplace Mechanism</h3>
+            <div class="math-row">
+                1. <b>Determine Sensitivity (&Delta;f)</b>:<br>
+                Maximum possible salary divided by the group size.<br>
+                $150,000 / <span class="math-highlight" id="math-group"></span> = <span class="math-highlight" id="math-sens"></span>
+            </div>
+            <div class="math-row">
+                2. <b>Determine Scale (b)</b>:<br>
+                Sensitivity divided by your Privacy Budget (&epsilon;).<br>
+                <span class="math-highlight" id="math-sens-2"></span> / <span class="math-highlight" id="math-eps"></span> = <span class="math-highlight" id="math-scale"></span>
+            </div>
+            <div class="math-row">
+                3. <b>Generate Noise</b>:<br>
+                The proxy draws a random number from a Laplace Distribution centered at 0 with a scale of <span class="math-highlight" id="math-scale-2"></span>.<br>
+                Result = <span class="math-highlight" style="color: #f6ad55;" id="math-noise"></span>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        document.getElementById('epsilon').addEventListener('input', function(e) {
+            document.getElementById('epsilon-display').innerText = e.target.value;
+        });
+
+        async function fetchData() {
+            const dept = document.getElementById('department').value;
+            const epsilon = document.getElementById('epsilon').value;
+            
+            let url = `http://127.0.0.1:8000/api/salary/average?epsilon=${epsilon}`;
+            if (dept) {
+                url += `&department=${dept}`;
+            }
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (response.ok) {
+                    const formatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+                    const numFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+                    
+                    document.getElementById('res-true').innerText = formatter.format(data.true_average);
+                    document.getElementById('res-noise').innerText = (data.noise_added > 0 ? "+" : "") + formatter.format(data.noise_added);
+                    document.getElementById('res-safe').innerText = formatter.format(data.noisy_average);
+                    
+                    
+                    const maxSalary = 150000;
+                    const sensitivity = maxSalary / data.group_size;
+                    const scale = sensitivity / data.epsilon_budget;
+
+                    document.getElementById('math-group').innerText = data.group_size + " employees";
+                    document.getElementById('math-sens').innerText = numFormatter.format(sensitivity);
+                    document.getElementById('math-sens-2').innerText = numFormatter.format(sensitivity);
+                    document.getElementById('math-eps').innerText = data.epsilon_budget;
+                    document.getElementById('math-scale').innerText = numFormatter.format(scale);
+                    document.getElementById('math-scale-2').innerText = numFormatter.format(scale);
+                    document.getElementById('math-noise').innerText = (data.noise_added > 0 ? "+" : "") + formatter.format(data.noise_added);
+
+                    // Show the containers
+                    document.getElementById('results-container').style.display = 'grid';
+                    document.getElementById('math-container').style.display = 'block';
+                } else {
+                    alert("Error from API: " + data.detail);
+                }
+            } catch (error) {
+                alert("Could not connect to the proxy. Is the Python server running?");
+                console.error(error);
+            }
+        }
+    </script>
+</body>
+</html>
