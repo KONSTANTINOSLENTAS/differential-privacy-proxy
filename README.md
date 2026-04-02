@@ -1,5 +1,5 @@
 # Differential Privacy "Noise" Proxy
-
+![[Project Demo](https://github.com/user-attachments/assets/9376b6d3-ef07-4b29-a79a-2f5551e3937a)]
 ## The Concept
 Data privacy is a critical subset of cybersecurity. As data science teams require access to production databases for analytics, security teams must ensure that aggregate queries cannot be reverse-engineered to "deanonymize" individuals and expose sensitive Personally Identifiable Information (PII). 
 
@@ -37,6 +37,10 @@ python seed_db.py
 \`\`\`
 
 ### 3. Start the Proxy
+
+
+
+
 Install the required dependencies and start the FastAPI server:
 \`\`\`bash
 pip install fastapi uvicorn numpy psycopg2-binary
